@@ -138,6 +138,23 @@ def stable_temperature_softmax(
     return [val / denom for val in exps]
 
 
+def renormalize_probability_shares(probabilities: Sequence[float]) -> list[float]:
+    """Renormalize a probability vector over a retained (e.g. open-route) subset.
+
+    Closed/removed routes are dropped from the vector first; the remaining shares
+    are rescaled to sum to 1 so removed items no longer occupy probability mass.
+    Non-finite or non-positive inputs degrade to a uniform distribution.
+    """
+    values = [float(p) for p in probabilities]
+    if not values:
+        return []
+    total = sum(p for p in values if math.isfinite(p) and p > 0.0)
+    if total <= 0.0 or not math.isfinite(total):
+        uniform = 1.0 / len(values)
+        return [uniform for _ in values]
+    return [max(0.0, p) / total if math.isfinite(p) else 0.0 for p in values]
+
+
 def compute_effort_match_score(signal: TrailCandidateSignal, query: HikerQueryContext) -> float:
     """Compute hiker physical match score from distance delta, climb delta, and fitness tier."""
     target_dist = max(1.0, float(query.target_distance_km))

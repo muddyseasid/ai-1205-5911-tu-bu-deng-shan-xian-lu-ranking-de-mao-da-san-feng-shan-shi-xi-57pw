@@ -61,8 +61,10 @@ class TrailRerankPipeline:
         query: HikerQueryContext,
         raw_routes: Sequence[dict[str, Any]] | None = None,
         extra_alerts: Sequence[dict[str, Any]] | None = None,
+        intent_terrains: Sequence[str] | None = None,
     ) -> dict[str, Any]:
-        """Execute extraction -> effort ranking -> storm closure decay -> quota -> packing -> log."""
+        """Execute extraction -> beginner safety screen -> effort ranking -> storm closure
+        decay -> intent-adaptive quota -> packing -> log."""
         candidates_raw = list(raw_routes) if raw_routes is not None else self.load_default_routes()
         extraction = self.extractor.extract_batch(candidates_raw, requested_k=query.top_k)
 
@@ -93,10 +95,61 @@ class TrailRerankPipeline:
                 "policy_version": voucher.policy_version,
                 "extraction": extraction.diagnostics.to_dict(),
                 "ood_rejected": False,
+                "beginner_safety": self.extractor.apply_beginner_safety_filter(
+                    extraction.candidates,
+                    fitness_level=query.fitness_level,
+                    query_text=query.query_text,
+                ).to_dict(),
+                "terrain_intent": list(
+                    intent_terrains
+                    if intent_terrains is not None
+                    else self.extractor.detect_terrain_intent(query.query_text)
+                ),
                 "packed_sequence": empty_pack.to_dict(),
             }
 
-        effort_batch = self.effort_ranker.score_candidates(extraction.candidates, query)
+        # Beginner safety pre-filter: drop >=4000m heavy-load (重装) lines BEFORE
+        # the fine-ranker so novices only score walkable routes.
+        safety = self.extractor.apply_beginner_safety_filter(
+            extraction.candidates,
+            fitness_level=query.fitness_level,
+            query_text=query.query_text,
+        )
+
+        if not safety.candidates:
+            empty_pack = PackedSequenceResult(
+                config_hash=self.config_service.get_active_snapshot().config_hash,
+                policy_version=self.config_service.get_active_snapshot().policy_version,
+                target_k=query.top_k,
+                actual_k=0,
+                entries=(),
+                terrain_distribution={},
+                band_distribution={},
+                consecutive_terrain_violations=0,
+                consecutive_band_violations=0,
+            )
+            voucher = self.decision_log.record_rerank_decision(
+                query_id=query.query_id,
+                packed_result=empty_pack,
+                closure_batch=None,
+                quota_plan=None,
+                ood_rejected=False,
+                rejection_reason="beginner_safety_no_safe_routes",
+            )
+            return {
+                "status": "EMPTY_CANDIDATES",
+                "decision_id": voucher.decision_id,
+                "config_hash": voucher.config_hash,
+                "policy_version": voucher.policy_version,
+                "extraction": extraction.diagnostics.to_dict(),
+                "ood_rejected": False,
+                "beginner_safety": safety.to_dict(),
+                "terrain_intent": list(safety.query_intent_hits),
+                "rejection_reason": "beginner_safety_no_safe_routes",
+                "packed_sequence": empty_pack.to_dict(),
+            }
+
+        effort_batch = self.effort_ranker.score_candidates(safety.candidates, query)
         if effort_batch.ood_rejected:
             empty_pack = PackedSequenceResult(
                 config_hash=self.config_service.get_active_snapshot().config_hash,
@@ -124,6 +177,8 @@ class TrailRerankPipeline:
                 "policy_version": voucher.policy_version,
                 "ood_rejected": True,
                 "rejection_reason": effort_batch.rejection_reason,
+                "beginner_safety": safety.to_dict(),
+                "terrain_intent": list(safety.query_intent_hits),
                 "packed_sequence": empty_pack.to_dict(),
             }
 
@@ -133,9 +188,20 @@ class TrailRerankPipeline:
             extra_alerts=extra_alerts,
         )
         surviving_scored = [item.scored_route for item in closure_batch.survivors]
-        quota_plan = self.quota_service.compute_quota_for_routes(
+
+        # Query intent (explicit override wins) drives intent/supply-adaptive
+        # terrain weights; supply is the post-safety, post-closure open supply.
+        if intent_terrains is not None:
+            terrain_intent = tuple(
+                str(t) for t in intent_terrains if str(t) in ("canyon", "alpine_meadow", "forest_trail", "danxia", "coastline")
+            )
+        else:
+            terrain_intent = self.extractor.detect_terrain_intent(query.query_text)
+
+        quota_plan = self.quota_service.compute_query_quota_plan(
             target_k=query.top_k,
             scored_routes=surviving_scored,
+            intent_terrains=terrain_intent,
         )
         packed = self.band_packer.pack_sequence(
             survivors=closure_batch.survivors,
@@ -155,6 +221,8 @@ class TrailRerankPipeline:
             "policy_version": voucher.policy_version,
             "ood_rejected": False,
             "extraction": extraction.diagnostics.to_dict(),
+            "beginner_safety": safety.to_dict(),
+            "terrain_intent": list(terrain_intent),
             "closure_evaluation": closure_batch.to_dict(),
             "quota_plan": quota_plan.to_dict(),
             "packed_sequence": packed.to_dict(),

@@ -123,10 +123,17 @@ def build_handler_class(pipeline: TrailRerankPipeline) -> type[BaseHTTPRequestHa
                 )
                 raw_routes = body.get("routes")
                 extra_alerts = body.get("extra_alerts")
+                raw_intent = body.get("terrain_intent")
+                intent_terrains = (
+                    [str(item) for item in raw_intent if str(item).strip()]
+                    if isinstance(raw_intent, list)
+                    else None
+                )
                 result = pipeline.rerank(
                     query=query,
                     raw_routes=raw_routes if isinstance(raw_routes, list) else None,
                     extra_alerts=extra_alerts if isinstance(extra_alerts, list) else None,
+                    intent_terrains=intent_terrains,
                 )
                 self._send_json(HTTPStatus.OK, result)
                 return

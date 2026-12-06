@@ -7,6 +7,8 @@ from typing import Any, Sequence
 
 from trail_hiking_rank.route_signal_extractor.contracts import (
     TERRAIN_LABELS,
+    BeginnerSafetyExclusion,
+    BeginnerSafetyFilterResult,
     ExtractionBatch,
     ExtractionDiagnostics,
     TrailCandidateSignal,
@@ -192,4 +194,186 @@ def extract_route_signals(raw_routes: Sequence[Any] | None, requested_k: int = 8
             requested_k=safe_k,
             warnings=tuple(warnings),
         ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Query terrain intent detection and beginner safety pre-filter
+# ---------------------------------------------------------------------------
+
+#: Maximum single-route elevation (meters) a beginner query may be sent to the
+#: fine-ranker. Routes at/above this cutoff (the pool's high-altitude 重装 class)
+#: are removed beforehand; explicit heavy-pack markers are recorded for the audit.
+BEGINNER_HEAVY_MAX_ELEVATION_M: float = 4000.0
+
+#: Fitness tiers (and Chinese beginner phrasing) that trigger the safety screen.
+BEGINNER_FITNESS_LEVELS: frozenset[str] = frozenset(
+    {"beginner", "novice", "starter", "easy", "入门", "新手", "初学", "零基础"}
+)
+BEGINNER_QUERY_KEYWORDS: tuple[str, ...] = ("新手", "入门", "初学", "零基础", "beginner", "novice")
+
+#: Heavy-load markers carried by route names/tags (Chinese primary, English alias).
+HEAVY_LOAD_KEYWORDS: tuple[str, ...] = (
+    "重装",
+    "重裝",
+    "heavy load",
+    "heavy-load",
+    "heavyload",
+    "heavy pack",
+    "heavy-pack",
+    "backpacking",
+    "expedition",
+    "multi-day",
+    "multiday",
+)
+
+#: Free-text terrain intent keywords, ordered from most specific to least.
+#: Matching is substring based and every hit canonicalizes to one of TERRAIN_LABELS.
+_TERRAIN_INTENT_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("alpine_meadow", ("高山草甸", "草甸", "alpine_meadow", "meadow", "alpine meadow")),
+    ("canyon", ("大峡谷", "峡谷", "gorge", "canyon")),
+    ("forest_trail", ("林道", "竹海", "竹林", "森林", "古道", "forest_trail", "forest", "woodland", "bamboo")),
+    ("danxia", ("丹霞", "danxia")),
+    ("coastline", ("海岸线", "海岸", "海崖", "coastline", "coast", "seaside")),
+)
+
+
+def is_beginner_query(fitness_level: str | None, query_text: str = "") -> bool:
+    """Return True when the query is a beginner/novice hiker request.
+
+    The explicit ``fitness_level`` tier is authoritative; Chinese beginner wording
+    in the query text (e.g. ``新手``/``入门``) also activates the screen so that
+    callers which only supply free text are protected.
+    """
+    level = str(fitness_level or "").strip().lower()
+    if level in BEGINNER_FITNESS_LEVELS:
+        return True
+    text = str(query_text or "").strip().lower()
+    return any(keyword in text for keyword in BEGINNER_QUERY_KEYWORDS)
+
+
+def detect_terrain_intent(query_text: str) -> tuple[str, ...]:
+    """Detect explicitly named canonical terrains in a free-text query.
+
+    Returns canonical terrain labels in order of first mention, de-duplicated.
+    Unrecognized or empty text yields an empty tuple (generic policy weights apply).
+    """
+    text = str(query_text or "").strip().lower()
+    if not text:
+        return ()
+
+    hits: list[tuple[int, int, str]] = []
+    for terrain, keywords in _TERRAIN_INTENT_KEYWORDS:
+        if terrain not in TERRAIN_LABELS:
+            continue
+        first_pos: int | None = None
+        for keyword in keywords:
+            pos = text.find(keyword)
+            if pos >= 0 and (first_pos is None or pos < first_pos):
+                first_pos = pos
+        if first_pos is not None:
+            # Tie-break by terrain order for deterministic output.
+            hits.append((first_pos, TERRAIN_LABELS.index(terrain), terrain))
+
+    hits.sort(key=lambda item: (item[0], item[1]))
+    seen: set[str] = set()
+    intent: list[str] = []
+    for _pos, _order, terrain in hits:
+        if terrain not in seen:
+            seen.add(terrain)
+            intent.append(terrain)
+    return tuple(intent)
+
+
+#: Alternative descriptive name for callers that parse intent from a query string.
+parse_query_terrain_intent = detect_terrain_intent
+
+
+def detect_heavy_load_markers(signal: TrailCandidateSignal) -> tuple[str, ...]:
+    """Return the heavy-load keywords found in a route's name or tags."""
+    haystacks = [str(signal.name or "").lower()]
+    haystacks.extend(str(tag or "").lower() for tag in signal.tags)
+    markers: list[str] = []
+    for keyword in HEAVY_LOAD_KEYWORDS:
+        if any(keyword in haystack for haystack in haystacks):
+            markers.append(keyword)
+    return tuple(markers)
+
+
+def is_beginner_heavy_high_altitude_route(
+    signal: TrailCandidateSignal,
+    max_elevation_m: float = BEGINNER_HEAVY_MAX_ELEVATION_M,
+) -> bool:
+    """Predicate for the beginner safety screen.
+
+    Beginner queries never enter fine ranking with a route whose maximum elevation
+    reaches the 4000 m high-altitude heavy-load cutoff. Explicit 重装 markers are
+    collected separately for the audit record; in the seeded pool every route at
+    or above the cutoff is also tagged/named as a heavy-pack line.
+    """
+    threshold = float(max_elevation_m) if math.isfinite(float(max_elevation_m)) else BEGINNER_HEAVY_MAX_ELEVATION_M
+    return signal.max_elevation_m >= threshold
+
+
+def filter_beginner_heavy_candidates(
+    candidates: Sequence[TrailCandidateSignal],
+    fitness_level: str | None = "beginner",
+    query_text: str = "",
+    max_elevation_m: float = BEGINNER_HEAVY_MAX_ELEVATION_M,
+) -> BeginnerSafetyFilterResult:
+    """Remove >=4000 m high-altitude heavy-load routes for beginner queries before fine ranking.
+
+    Non-beginner queries pass through untouched with ``applied=False`` so the
+    downstream fine-ranker sees the full candidate set.
+    """
+    safe_candidates = tuple(candidates or ())
+    beginner = is_beginner_query(fitness_level, query_text)
+    intent_hits = detect_terrain_intent(query_text)
+    threshold = float(max_elevation_m) if math.isfinite(float(max_elevation_m)) else BEGINNER_HEAVY_MAX_ELEVATION_M
+
+    if not beginner:
+        return BeginnerSafetyFilterResult(
+            applied=False,
+            is_beginner_query=False,
+            fitness_level=str(fitness_level or "").strip(),
+            query_intent_hits=intent_hits,
+            threshold_max_elevation_m=threshold,
+            candidates=safe_candidates,
+            excluded=(),
+        )
+
+    kept: list[TrailCandidateSignal] = []
+    excluded: list[BeginnerSafetyExclusion] = []
+    for signal in safe_candidates:
+        markers = detect_heavy_load_markers(signal)
+        if signal.max_elevation_m >= threshold:
+            reason = (
+                "beginner_high_altitude_heavy_pack"
+                if markers
+                else "beginner_high_altitude_safety_cutoff"
+            )
+            excluded.append(
+                BeginnerSafetyExclusion(
+                    trail_id=signal.trail_id,
+                    name=signal.name,
+                    terrain=signal.terrain,
+                    region=signal.region,
+                    max_elevation_m=round(signal.max_elevation_m, 1),
+                    cumulative_climb_m=round(signal.cumulative_climb_m, 1),
+                    heavy_markers=markers,
+                    threshold_max_elevation_m=threshold,
+                    reason=reason,
+                )
+            )
+        else:
+            kept.append(signal)
+
+    return BeginnerSafetyFilterResult(
+        applied=True,
+        is_beginner_query=True,
+        fitness_level=str(fitness_level or "beginner").strip().lower() or "beginner",
+        query_intent_hits=intent_hits,
+        threshold_max_elevation_m=threshold,
+        candidates=tuple(kept),
+        excluded=tuple(excluded),
     )

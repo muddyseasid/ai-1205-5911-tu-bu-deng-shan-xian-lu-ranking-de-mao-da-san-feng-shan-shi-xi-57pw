@@ -5,6 +5,9 @@ from trail_hiking_rank.trail_effort_ranker.contracts import (
     EffortScoredRoute,
     HikerQueryContext,
 )
+from trail_hiking_rank.trail_effort_ranker.effort_ranker import (
+    renormalize_probability_shares,
+)
 from trail_hiking_rank.trail_effort_ranker.service import TrailEffortRankerService
 
 __all__ = [
@@ -12,4 +15,5 @@ __all__ = [
     "EffortScoredRoute",
     "HikerQueryContext",
     "TrailEffortRankerService",
+    "renormalize_probability_shares",
 ]

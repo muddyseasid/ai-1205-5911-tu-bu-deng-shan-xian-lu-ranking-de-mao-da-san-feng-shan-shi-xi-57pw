@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from dataclasses import replace
 import math
 from typing import Any, Sequence
 
@@ -150,6 +151,37 @@ def compute_time_decay_factor(
     return round(min(1.0, max(soft_decay_floor, factor)), 4)
 
 
+def renormalize_open_probabilities(
+    survivors: Sequence[DecayedScoredRoute],
+) -> tuple[tuple[DecayedScoredRoute, ...], float]:
+    """Renormalize Softmax probability shares over open (surviving) routes only.
+
+    Fine-ranking Softmax is computed over the pre-closure candidate set, so hard-
+    closed routes carry away probability mass. This redistributes the surviving
+    mass proportionally: ``open_probability_i = calibrated_prob_i / sum_open``.
+    Eliminated routes therefore no longer occupy any share of the open routes'
+    probability distribution. Returns the annotated survivor tuple and the mass
+    that was retained before renormalization.
+    """
+    if not survivors:
+        return (), 0.0
+
+    raw_mass = sum(item.scored_route.calibrated_prob for item in survivors)
+    if not math.isfinite(raw_mass) or raw_mass <= 0.0:
+        uniform = 1.0 / len(survivors)
+        annotated = tuple(replace(item, open_probability=round(uniform, 6)) for item in survivors)
+        return annotated, 0.0
+
+    annotated = tuple(
+        replace(
+            item,
+            open_probability=round(item.scored_route.calibrated_prob / raw_mass, 6),
+        )
+        for item in survivors
+    )
+    return annotated, round(raw_mass, 6)
+
+
 def evaluate_closures_and_decay(
     scored_routes: Sequence[EffortScoredRoute],
     raw_alerts: Sequence[dict[str, Any]],
@@ -221,11 +253,16 @@ def evaluate_closures_and_decay(
             )
         )
 
-    survivors.sort(key=lambda item: (-item.decayed_score, -item.scored_route.raw_logit, item.scored_route.signal.trail_id))
+    renormalized_survivors, open_probability_mass = renormalize_open_probabilities(survivors)
+    ordered_survivors = sorted(
+        renormalized_survivors,
+        key=lambda item: (-item.decayed_score, -item.scored_route.raw_logit, item.scored_route.signal.trail_id),
+    )
     return ClosureEvaluationBatch(
         config_hash=config_hash,
         policy_version=policy_version,
-        survivors=tuple(survivors),
+        survivors=tuple(ordered_survivors),
         eliminated=tuple(eliminated),
         ignored_stale_alerts=ignored_stale,
+        open_probability_mass=open_probability_mass,
     )

@@ -14,6 +14,7 @@ from trail_hiking_rank.trail_effort_ranker.effort_ranker import (
     compute_ips_weight,
     detect_ood_query,
     rank_trail_efforts,
+    renormalize_probability_shares,
     stable_temperature_softmax,
 )
 
@@ -57,6 +58,10 @@ class TrailEffortRankerService:
         """Apply numerically stable max-shift Softmax to arbitrary score logits."""
         temp = self.softmax_temperature if temperature is None else float(temperature)
         return stable_temperature_softmax(logits, temperature=temp, min_temperature=self.min_temperature)
+
+    def renormalize_probability_shares(self, probabilities: Sequence[float]) -> list[float]:
+        """Rescale retained open-route probabilities so the removed mass is redistributed."""
+        return renormalize_probability_shares(probabilities)
 
     def compute_position_ips(self, propensity_score: float) -> float:
         """Compute bounded IPS debiasing weight for a logged exposure propensity."""

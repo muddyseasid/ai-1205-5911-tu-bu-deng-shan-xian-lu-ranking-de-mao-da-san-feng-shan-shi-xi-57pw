@@ -31,6 +31,16 @@
       "expected_domain": "outdoor_hiking"
     },
     {
+      "query_id": "QRY-04",
+      "query_text": "新手入门想看高山草甸轻松徒步",
+      "fitness_level": "beginner",
+      "target_distance_km": 10.0,
+      "target_climb_m": 350,
+      "top_k": 6,
+      "reference_time": "2026-12-05T12:00:00Z",
+      "expected_domain": "outdoor_hiking"
+    },
+    {
       "query_id": "QRY-OOD-01",
       "query_text": "市中心商圈奶茶店打卡与电影院IMAX选座",
       "fitness_level": "beginner",
