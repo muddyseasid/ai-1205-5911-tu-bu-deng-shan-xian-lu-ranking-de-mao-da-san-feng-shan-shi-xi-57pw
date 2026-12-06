@@ -1,0 +1,29 @@
+{
+  "ranker": {
+    "completion_weight": 0.52,
+    "effort_match_weight": 0.48,
+    "softmax_temperature": 0.65,
+    "min_temperature": 0.05,
+    "min_propensity": 0.08,
+    "max_ips_clip": 8.0,
+    "ood_overlap_threshold": 0.08
+  },
+  "terrain_quotas": {
+    "canyon": 0.22,
+    "alpine_meadow": 0.25,
+    "forest_trail": 0.23,
+    "danxia": 0.15,
+    "coastline": 0.15
+  },
+  "closure": {
+    "half_life_hours": 12.0,
+    "soft_decay_floor": 0.2,
+    "hard_cutoff_rainfall_mm": 65.0,
+    "stale_alert_ttl_hours": 72.0
+  },
+  "packer": {
+    "max_consecutive_same_terrain": 1,
+    "max_consecutive_same_band": 2,
+    "default_top_k": 8
+  }
+}

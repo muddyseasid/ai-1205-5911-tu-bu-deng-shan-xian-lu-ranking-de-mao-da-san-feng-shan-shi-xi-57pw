@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trail-hiking-rank"
+version = "0.1.0"
+description = "Outdoor trail hiking fine-ranking, terrain quota balancing, and storm-closure time-decay reranking engine (Python 3.11 stdlib only)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,40 @@
+{
+  "policy_version": "v2026.12.01-initial",
+  "revision": 1,
+  "terrain_weights": {
+    "canyon": 0.22,
+    "alpine_meadow": 0.25,
+    "forest_trail": 0.23,
+    "danxia": 0.15,
+    "coastline": 0.15
+  },
+  "rule_priorities": {
+    "P1_MUDSLIDE_EVACUATION": 100,
+    "P2_OFFICIAL_CLOSURE": 80,
+    "P3_RAINFALL_SURGE_CUTOFF": 60,
+    "P4_FLASH_FLOOD_DECAY": 40,
+    "P5_ADVISORY_CAUTION": 20
+  },
+  "active_closures": [
+    {
+      "alert_id": "ALT-2026-8801",
+      "trail_id": "TRL-104",
+      "region": "west_sichuan",
+      "rule_code": "P1_MUDSLIDE_EVACUATION",
+      "rainfall_mm_24h": 92.4,
+      "issued_at": "2026-12-05T09:00:00Z",
+      "expires_at": "2026-12-06T21:00:00Z",
+      "reason": "暴雨引发碎石坡浅表滑坡，管护站实施紧急封山"
+    },
+    {
+      "alert_id": "ALT-2026-8802",
+      "trail_id": "TRL-109",
+      "region": "taihang_gorge",
+      "rule_code": "P4_FLASH_FLOOD_DECAY",
+      "rainfall_mm_24h": 41.0,
+      "issued_at": "2026-12-05T07:30:00Z",
+      "expires_at": "2026-12-06T07:30:00Z",
+      "reason": "峡谷低洼涉水段水位上涨，降权提示谨慎通行"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "queries": [
+    {
+      "query_id": "QRY-01",
+      "query_text": "周末中级徒步 峡谷高山草甸林道多样探索",
+      "fitness_level": "intermediate",
+      "target_distance_km": 16.0,
+      "target_climb_m": 750,
+      "top_k": 8,
+      "reference_time": "2026-12-05T12:00:00Z",
+      "expected_domain": "outdoor_hiking"
+    },
+    {
+      "query_id": "QRY-02",
+      "query_text": "入门轻松海岸线与竹林古道周末徒步",
+      "fitness_level": "beginner",
+      "target_distance_km": 10.5,
+      "target_climb_m": 350,
+      "top_k": 6,
+      "reference_time": "2026-12-05T12:00:00Z",
+      "expected_domain": "outdoor_hiking"
+    },
+    {
+      "query_id": "QRY-03",
+      "query_text": "高海拔重装拉练 雪山草甸垭口穿越",
+      "fitness_level": "advanced",
+      "target_distance_km": 26.0,
+      "target_climb_m": 1450,
+      "top_k": 6,
+      "reference_time": "2026-12-05T12:00:00Z",
+      "expected_domain": "outdoor_hiking"
+    },
+    {
+      "query_id": "QRY-OOD-01",
+      "query_text": "市中心商圈奶茶店打卡与电影院IMAX选座",
+      "fitness_level": "beginner",
+      "target_distance_km": 5.0,
+      "target_climb_m": 50,
+      "top_k": 5,
+      "reference_time": "2026-12-05T12:00:00Z",
+      "expected_domain": "ood_reject"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "scenario": "degraded_storm_and_dirty_inputs",
+  "reference_time": "2026-12-05T12:00:00Z",
+  "dirty_routes": [
+    {
+      "trail_id": "TRL-BAD-01",
+      "name": "缺失里程与负爬升脏数据线路",
+      "region": "west_sichuan",
+      "terrain": "unknown_swamp",
+      "distance_km": -3.2,
+      "cumulative_climb_m": "NaN",
+      "max_elevation_m": null,
+      "completion_rate": 1.45,
+      "logged_exposure_pos": 0,
+      "propensity_score": 0.0,
+      "tags": [],
+      "updated_at": "invalid-ts"
+    }
+  ],
+  "dirty_closures": [
+    {
+      "alert_id": "DIRTY-ALT-01",
+      "trail_id": "TRL-103",
+      "region": "yunnan_shangrila",
+      "rule_code": "P5_ADVISORY_CAUTION",
+      "rainfall_mm_24h": 15.0,
+      "issued_at": "2026-12-05T10:00:00Z",
+      "expires_at": "2026-12-06T10:00:00Z",
+      "reason": "低优先级阵雨提醒"
+    },
+    {
+      "alert_id": "DIRTY-ALT-02",
+      "trail_id": "TRL-103",
+      "region": "yunnan_shangrila",
+      "rule_code": "P1_MUDSLIDE_EVACUATION",
+      "rainfall_mm_24h": 110.5,
+      "issued_at": "2026-12-05T11:15:00Z",
+      "expires_at": "2026-12-06T18:00:00Z",
+      "reason": "重叠高优先级泥石流紧急撤离封山"
+    },
+    {
+      "alert_id": "DIRTY-ALT-03",
+      "trail_id": "TRL-106",
+      "region": "hubei_shennongjia",
+      "rule_code": "P2_OFFICIAL_CLOSURE",
+      "rainfall_mm_24h": -5.0,
+      "issued_at": "not-a-timestamp",
+      "expires_at": "2026-12-04T08:00:00Z",
+      "reason": "过期且格式异常的旧封山通知"
+    },
+    {
+      "alert_id": "DIRTY-ALT-04",
+      "trail_id": "TRL-112",
+      "region": "gansu_gannan",
+      "rule_code": "P3_RAINFALL_SURGE_CUTOFF",
+      "rainfall_mm_24h": 74.0,
+      "issued_at": "2026-12-05T10:30:00Z",
+      "expires_at": "2026-12-06T12:00:00Z",
+      "reason": "高海拔强降雨触发硬截断阈值"
+    }
+  ]
+}
